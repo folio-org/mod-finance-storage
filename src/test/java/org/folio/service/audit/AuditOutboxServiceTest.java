@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -40,6 +42,8 @@ import io.vertx.core.json.Json;
 @ExtendWith(MockitoExtension.class)
 @CopilotGenerated(model = "Claude Opus 5")
 public class AuditOutboxServiceTest {
+
+  private static final String UNIT_ID = "1895e539-8dac-441e-b1f5-aab62b3fde60";
 
   @Mock
   private AuditOutboxEventLogDAO outboxEventLogDAO;
@@ -85,37 +89,92 @@ public class AuditOutboxServiceTest {
   }
 
   @Test
-  void shouldSaveBudgetEditOutboxLogWithOriginal() {
+  void shouldSaveBudgetEditOutboxLogWithOriginalAndFund() {
     var original = budget();
     var budget = copy(original).withBudgetStatus(Budget.BudgetStatus.FROZEN);
+    var fund = fund().withId(budget.getFundId()).withAcqUnitIds(List.of(UNIT_ID));
     givenEventLogsAreSaved();
 
-    auditOutboxService.saveBudgetOutboxLog(conn, budget, original, BudgetAuditEvent.Action.EDIT);
+    auditOutboxService.saveBudgetOutboxLog(conn, budget, original, fund, BudgetAuditEvent.Action.EDIT);
 
     var eventLog = savedEventLog();
     assertEquals(EntityType.BUDGET, eventLog.getEntityType());
     assertEquals(BudgetAuditEvent.Action.EDIT.value(), eventLog.getAction());
-    var payload = decode(eventLog, Budget.class);
+    var payload = decodeBudget(eventLog);
     assertEquals(Budget.BudgetStatus.FROZEN, payload.getEntity().getBudgetStatus());
     assertEquals(Budget.BudgetStatus.ACTIVE, payload.getOriginalEntity().getBudgetStatus());
+    assertEquals(fund.getId(), payload.getParentEntity().getId());
+    assertEquals(List.of(UNIT_ID), payload.getParentEntity().getAcqUnitIds());
   }
 
   @Test
-  void shouldSaveBudgetOutboxLogsInBatchWithMatchingOriginals() {
+  void shouldSaveBudgetCreateOutboxLogWithFundAndWithoutOriginal() {
+    var budget = budget();
+    var fund = fund().withId(budget.getFundId());
+    givenEventLogsAreSaved();
+
+    auditOutboxService.saveBudgetOutboxLog(conn, budget, fund, BudgetAuditEvent.Action.CREATE);
+
+    var payload = decodeBudget(savedEventLog());
+    assertNull(payload.getOriginalEntity());
+    assertEquals(fund.getId(), payload.getParentEntity().getId());
+  }
+
+  @Test
+  void shouldSaveBudgetOutboxLogsInBatchWithMatchingOriginalsAndFunds() {
     var changedOriginal = budget();
     var changed = copy(changedOriginal).withBudgetStatus(Budget.BudgetStatus.FROZEN);
     var withoutOriginal = budget();
+    var withoutFund = budget();
     var unrelatedOriginal = budget();
+    var changedFund = fund().withId(changed.getFundId());
+    var withoutOriginalFund = fund().withId(withoutOriginal.getFundId());
+    var unrelatedFund = fund();
     givenEventLogsAreSaved();
 
-    var result = auditOutboxService.saveBudgetOutboxLogs(conn, List.of(changed, withoutOriginal),
-      List.of(unrelatedOriginal, changedOriginal), BudgetAuditEvent.Action.EDIT);
+    var result = auditOutboxService.saveBudgetOutboxLogs(conn, List.of(changed, withoutOriginal, withoutFund),
+      List.of(unrelatedOriginal, changedOriginal), List.of(changedFund, withoutOriginalFund, unrelatedFund),
+      BudgetAuditEvent.Action.EDIT);
 
     assertTrue(result.succeeded());
-    var payloads = savedBudgetPayloadsById(2);
+    var payloads = savedBudgetPayloadsById(3);
     assertEquals(Budget.BudgetStatus.FROZEN, payloads.get(changed.getId()).getEntity().getBudgetStatus());
     assertEquals(Budget.BudgetStatus.ACTIVE, payloads.get(changed.getId()).getOriginalEntity().getBudgetStatus());
     assertNull(payloads.get(withoutOriginal.getId()).getOriginalEntity());
+    assertEquals(changedFund.getId(), payloads.get(changed.getId()).getParentEntity().getId());
+    assertEquals(withoutOriginalFund.getId(), payloads.get(withoutOriginal.getId()).getParentEntity().getId());
+    assertNull(payloads.get(withoutFund.getId()).getParentEntity());
+  }
+
+  @Test
+  void shouldSendBudgetEventWithFundFromOutboxPayload() {
+    var budget = budget();
+    var fund = fund().withId(budget.getFundId()).withAcqUnitIds(List.of(UNIT_ID));
+    var eventLog = eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.CREATE.value(),
+      Json.encode(AuditEntityWrapper.of(budget, null, fund)));
+    when(producer.sendBudgetEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+
+    var results = auditOutboxService.sendEventLogsToKafka(List.of(eventLog), Map.of());
+
+    assertTrue(results.stream().allMatch(Future::succeeded));
+    verify(producer).sendBudgetEvent(argThat(sent -> budget.getId().equals(sent.getId())), isNull(),
+      argThat(sentFund -> fund.getId().equals(sentFund.getId()) && List.of(UNIT_ID).equals(sentFund.getAcqUnitIds())),
+      eq(BudgetAuditEvent.Action.CREATE), any());
+  }
+
+  @Test
+  void shouldSendBudgetEventWithoutFundForOutboxPayloadWrittenWithoutFund() {
+    // Verifies sending of event for a budget event log that was written without fund snapshot (legacy event log)
+    var budget = budget();
+    var legacyPayload = "{\"entity\":" + Json.encode(budget) + ",\"originalEntity\": null}";
+    var eventLog = eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.EDIT.value(), legacyPayload);
+    when(producer.sendBudgetEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+
+    var results = auditOutboxService.sendEventLogsToKafka(List.of(eventLog), Map.of());
+
+    assertTrue(results.stream().allMatch(Future::succeeded));
+    verify(producer).sendBudgetEvent(argThat(sent -> budget.getId().equals(sent.getId())), isNull(), isNull(),
+      eq(BudgetAuditEvent.Action.EDIT), any());
   }
 
   @Test
@@ -146,15 +205,19 @@ public class AuditOutboxServiceTest {
     return eventLogCaptor.getValue();
   }
 
-  private Map<String, AuditEntityWrapper<Budget>> savedBudgetPayloadsById(int expectedCount) {
+  private Map<String, AuditEntityWrapper<Budget, Fund>> savedBudgetPayloadsById(int expectedCount) {
     verify(outboxEventLogDAO, times(expectedCount)).saveEventLog(eq(conn), eventLogCaptor.capture());
     return eventLogCaptor.getAllValues().stream()
-      .map(eventLog -> decode(eventLog, Budget.class))
+      .map(this::decodeBudget)
       .collect(Collectors.toMap(payload -> payload.getEntity().getId(), Function.identity()));
   }
 
-  private <T> AuditEntityWrapper<T> decode(OutboxEventLog eventLog, Class<T> entityClass) {
-    return auditOutboxService.decodePayload(eventLog.getPayload(), entityClass);
+  private <T> AuditEntityWrapper<T, Void> decode(OutboxEventLog eventLog, Class<T> entityClass) {
+    return auditOutboxService.decodePayload(eventLog.getPayload(), entityClass, Void.class);
+  }
+
+  private AuditEntityWrapper<Budget, Fund> decodeBudget(OutboxEventLog eventLog) {
+    return auditOutboxService.decodePayload(eventLog.getPayload(), Budget.class, Fund.class);
   }
 
   private OutboxEventLog eventLog(EntityType entityType, String action, String payload) {

@@ -189,6 +189,9 @@ public class FinanceDataAuditEventTest extends TestBase {
     assertEquals(150.0, budgetEditEvent.getBudgetSnapshot().getAllowableExpenditure());
     assertEquals(100.0, budgetEditEvent.getOriginalBudgetSnapshot().getAllocated());
     assertEquals(150.0, budgetEditEvent.getBudgetSnapshot().getAllocated());
+    // the fund is changed by the same request, so the event carries the fund after the change
+    assertEquals(fundWithBudget.getId(), budgetEditEvent.getFundSnapshot().getId());
+    assertEquals("Updated description", budgetEditEvent.getFundSnapshot().getDescription());
 
     var newBudgetCreateEvent = budgetEvents.stream()
       .filter(e -> newBudgetId.equals(e.getBudgetId()))
@@ -196,6 +199,8 @@ public class FinanceDataAuditEventTest extends TestBase {
     assertNull(newBudgetCreateEvent.getOriginalBudgetSnapshot());
     // the create event already contains the allocation of the same request
     assertEquals(25.0, newBudgetCreateEvent.getBudgetSnapshot().getAllocated());
+    assertEquals(fundWithoutBudget.getId(), newBudgetCreateEvent.getFundSnapshot().getId());
+    assertEquals(fundWithoutBudget.getCode(), newBudgetCreateEvent.getFundSnapshot().getCode());
 
     purge(FINANCE_DATA_AUDIT_EVENT_TENANT_HEADER);
   }
