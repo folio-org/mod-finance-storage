@@ -91,7 +91,7 @@ public class BatchTransactionService {
     // the calculated fields are cleared by the batch update, they are restored for the audit snapshots
     holder.getBudgets().forEach(CalculationUtils::calculateBudgetSummaryFields);
     var changedBudgets = getChangedEntities(holder.getBudgets(), holder.getOriginalBudgets(), Budget::getId);
-    return auditOutboxService.saveBudgetOutboxLogs(conn, changedBudgets, holder.getOriginalBudgets(),
+    return auditOutboxService.saveBudgetOutboxLogs(conn, changedBudgets, holder.getOriginalBudgets(), holder.getFunds(),
       BudgetAuditEvent.Action.EDIT);
   }
 

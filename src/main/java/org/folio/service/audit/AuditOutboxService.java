@@ -62,37 +62,49 @@ public class AuditOutboxService {
     return saveOutboxLog(conn, action.value(), EntityType.FUND, fund.getId(), AuditEntityWrapper.of(fund, originalFund));
   }
 
-  public Future<Void> saveBudgetOutboxLog(DBConn conn, Budget budget, BudgetAuditEvent.Action action) {
-    return saveBudgetOutboxLog(conn, budget, null, action);
+  public Future<Void> saveBudgetOutboxLog(DBConn conn, Budget budget, Fund fund, BudgetAuditEvent.Action action) {
+    return saveBudgetOutboxLog(conn, budget, null, fund, action);
   }
 
-  public Future<Void> saveBudgetOutboxLog(DBConn conn, Budget budget, Budget originalBudget, BudgetAuditEvent.Action action) {
-    return saveOutboxLog(conn, action.value(), EntityType.BUDGET, budget.getId(), AuditEntityWrapper.of(budget, originalBudget));
+  public Future<Void> saveBudgetOutboxLog(DBConn conn, Budget budget, Budget originalBudget, Fund fund,
+                                          BudgetAuditEvent.Action action) {
+    return saveOutboxLog(conn, action.value(), EntityType.BUDGET, budget.getId(),
+      AuditEntityWrapper.of(budget, originalBudget, fund));
   }
 
   public Future<Void> saveFundOutboxLogs(DBConn conn, List<Fund> funds, List<Fund> originalFunds, FundAuditEvent.Action action) {
     return saveOutboxLogs(conn, action.value(), EntityType.FUND, funds, originalFunds, Fund::getId);
   }
 
-  public Future<Void> saveBudgetOutboxLogs(DBConn conn, List<Budget> budgets, List<Budget> originalBudgets,
+  public Future<Void> saveBudgetOutboxLogs(DBConn conn, List<Budget> budgets, List<Budget> originalBudgets, List<Fund> funds,
                                            BudgetAuditEvent.Action action) {
-    return saveOutboxLogs(conn, action.value(), EntityType.BUDGET, budgets, originalBudgets, Budget::getId);
+    Map<String, Fund> fundsById = funds.stream()
+      .collect(Collectors.toMap(Fund::getId, Function.identity(), (first, second) -> second));
+    return saveOutboxLogs(conn, action.value(), EntityType.BUDGET, budgets, originalBudgets, Budget::getId,
+      budget -> fundsById.get(budget.getFundId()));
   }
 
   private <T> Future<Void> saveOutboxLogs(DBConn conn, String action, EntityType entityType, List<T> entities,
                                           List<T> originalEntities, Function<T, String> idGetter) {
+    return saveOutboxLogs(conn, action, entityType, entities, originalEntities, idGetter, entity -> null);
+  }
+
+  private <T, P> Future<Void> saveOutboxLogs(DBConn conn, String action, EntityType entityType, List<T> entities,
+                                             List<T> originalEntities, Function<T, String> idGetter,
+                                             Function<T, P> parentGetter) {
     Map<String, T> originalsById = originalEntities.stream().collect(Collectors.toMap(idGetter, Function.identity()));
     var futures = entities.stream()
       .map(entity -> {
         var entityId = idGetter.apply(entity);
-        return saveOutboxLog(conn, action, entityType, entityId, AuditEntityWrapper.of(entity, originalsById.get(entityId)));
+        var wrapper = AuditEntityWrapper.of(entity, originalsById.get(entityId), parentGetter.apply(entity));
+        return saveOutboxLog(conn, action, entityType, entityId, wrapper);
       })
       .toList();
     return Future.all(futures).mapEmpty();
   }
 
   private Future<Void> saveOutboxLog(DBConn conn, String action, EntityType entityType, String entityId,
-                                     AuditEntityWrapper<?> wrapper) {
+                                     AuditEntityWrapper<?, ?> wrapper) {
     logger.debug("saveOutboxLog:: Saving outbox log for {} with id '{}'", entityType, entityId);
     var eventLog = new OutboxEventLog()
       .withEventId(UUID.randomUUID().toString())
@@ -127,22 +139,24 @@ public class AuditOutboxService {
     }
     return switch (eventLog.getEntityType()) {
       case FUND -> {
-        var wrapper = decodePayload(eventLog.getPayload(), Fund.class);
+        var wrapper = decodePayload(eventLog.getPayload(), Fund.class, Void.class);
         var action = FundAuditEvent.Action.fromValue(eventLog.getAction());
         yield producer.sendFundEvent(wrapper.getEntity(), wrapper.getOriginalEntity(), action, okapiHeaders);
       }
       case BUDGET -> {
-        var wrapper = decodePayload(eventLog.getPayload(), Budget.class);
+        var wrapper = decodePayload(eventLog.getPayload(), Budget.class, Fund.class);
         var action = BudgetAuditEvent.Action.fromValue(eventLog.getAction());
-        yield producer.sendBudgetEvent(wrapper.getEntity(), wrapper.getOriginalEntity(), action, okapiHeaders);
+        yield producer.sendBudgetEvent(wrapper.getEntity(), wrapper.getOriginalEntity(), wrapper.getParentEntity(), action,
+          okapiHeaders);
       }
     };
   }
 
-  <T> AuditEntityWrapper<T> decodePayload(String payload, Class<T> entityClass) {
+  <T, P> AuditEntityWrapper<T, P> decodePayload(String payload, Class<T> entityClass, Class<P> parentClass) {
     var mapper = DatabindCodec.mapper();
-    var wrapperType = mapper.getTypeFactory().constructParametricType(AuditEntityWrapper.class, entityClass);
-    AuditEntityWrapper<T> wrapper;
+    var wrapperType = mapper.getTypeFactory()
+      .constructParametricType(AuditEntityWrapper.class, entityClass, parentClass);
+    AuditEntityWrapper<T, P> wrapper;
     try {
       wrapper = mapper.readValue(payload, wrapperType);
     } catch (Exception e) {

@@ -73,8 +73,8 @@ public class FinanceDataService {
       .withTrans(conn -> fiscalYearService.getFiscalYearById(getFiscalYearId(entity), conn)
         .compose(fiscalYear -> createBudgetsIfNeeded(entity, fiscalYear, conn, okapiHeaders)
           .compose(v -> updateFundAndBudget(entity, conn, okapiHeaders))
-          .compose(originalBudgets -> processAllocationTransaction(entity, fiscalYear, conn, okapiHeaders)
-            .compose(v -> saveBudgetOutboxLogs(entity, existingBudgetIds, originalBudgets, conn)))))
+          .compose(update -> processAllocationTransaction(entity, fiscalYear, conn, okapiHeaders)
+            .compose(v -> saveBudgetOutboxLogs(entity, existingBudgetIds, update, conn)))))
       .onSuccess(v -> {
         logger.info("update:: Successfully updated finance data");
         auditOutboxService.processOutboxEventLogs(okapiHeaders, requestContext.getContext());
@@ -165,15 +165,18 @@ public class FinanceDataService {
     budget.setMetadata(md);
   }
 
-  private Future<List<Budget>> updateFundAndBudget(FyFinanceDataCollection entity, DBConn conn, Map<String, String> okapiHeaders) {
+  private record FundAndBudgetUpdate(List<Fund> funds, List<Budget> originalBudgets) {}
+
+  private Future<FundAndBudgetUpdate> updateFundAndBudget(FyFinanceDataCollection entity, DBConn conn,
+                                                          Map<String, String> okapiHeaders) {
     var updateMetadata = generateMetadata(okapiHeaders);
     var updateFundFuture = processFundUpdate(entity, conn, updateMetadata);
     var updateBudgetFuture = processBudgetUpdate(entity, conn, updateMetadata);
     return Future.all(updateFundFuture, updateBudgetFuture)
-      .map(v -> updateBudgetFuture.result());
+      .map(v -> new FundAndBudgetUpdate(updateFundFuture.result(), updateBudgetFuture.result()));
   }
 
-  private Future<Void> processFundUpdate(FyFinanceDataCollection entity, DBConn conn, Metadata updateMetadata) {
+  private Future<List<Fund>> processFundUpdate(FyFinanceDataCollection entity, DBConn conn, Metadata updateMetadata) {
     List<String> fundIds = entity.getFyFinanceData().stream()
       .map(FyFinanceData::getFundId)
       .toList();
@@ -184,7 +187,8 @@ public class FinanceDataService {
         changedFunds.forEach(fund -> fund.setMetadata(withUpdateMetadata(fund.getMetadata(), updateMetadata)));
         // funds are changed only here, so their audit logs can be saved right away
         return fundService.updateFunds(changedFunds, conn)
-          .compose(v -> auditOutboxService.saveFundOutboxLogs(conn, changedFunds, originalFunds, FundAuditEvent.Action.EDIT));
+          .compose(v -> auditOutboxService.saveFundOutboxLogs(conn, changedFunds, originalFunds, FundAuditEvent.Action.EDIT))
+          .map(v -> funds);
       })
       .recover(t -> Future.failedFuture(new HttpException(500, ErrorCodes.FAILED_TO_UPDATE_FUNDS, t)));
   }
@@ -206,12 +210,12 @@ public class FinanceDataService {
   }
 
   private Future<Void> saveBudgetOutboxLogs(FyFinanceDataCollection entity, Set<String> existingBudgetIds,
-                                            List<Budget> originalBudgets, DBConn conn) {
+                                            FundAndBudgetUpdate updateRes, DBConn conn) {
     List<String> budgetIds = getBudgetIds(entity);
     if (budgetIds.isEmpty()) {
       return succeededFuture();
     }
-    var originalExistingBudgets = originalBudgets.stream()
+    var originalExistingBudgets = updateRes.originalBudgets().stream()
       .filter(budget -> existingBudgetIds.contains(budget.getId()))
       .toList();
     return budgetService.getBudgetsByIds(budgetIds, conn)
@@ -222,8 +226,9 @@ public class FinanceDataService {
         var changedBudgets = getChangedEntities(
           budgets.stream().filter(budget -> existingBudgetIds.contains(budget.getId())).toList(),
           originalExistingBudgets, Budget::getId);
-        return auditOutboxService.saveBudgetOutboxLogs(conn, createdBudgets, List.of(), BudgetAuditEvent.Action.CREATE)
-          .compose(v -> auditOutboxService.saveBudgetOutboxLogs(conn, changedBudgets, originalExistingBudgets,
+        return auditOutboxService.saveBudgetOutboxLogs(conn, createdBudgets, List.of(), updateRes.funds(),
+            BudgetAuditEvent.Action.CREATE)
+          .compose(v -> auditOutboxService.saveBudgetOutboxLogs(conn, changedBudgets, originalExistingBudgets, updateRes.funds(),
             BudgetAuditEvent.Action.EDIT));
       });
   }
