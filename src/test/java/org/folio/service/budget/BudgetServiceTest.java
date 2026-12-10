@@ -162,8 +162,8 @@ public class BudgetServiceTest {
             budgetCaptor.capture(), eq(conn));
           List<String> savedTableNames = tableNameCaptor.getAllValues();
           List<List<Budget>> savedBudgetLists = budgetListCaptor.getAllValues();
-          assertEquals(BUDGET_TABLE, savedTableNames.get(0));
-          List<Budget> savedBudgets = savedBudgetLists.get(0);
+          assertEquals(BUDGET_TABLE, savedTableNames.getFirst());
+          List<Budget> savedBudgets = savedBudgetLists.getFirst();
           assertEquals(2, savedBudgets.size());
           assertEquals(budget1.getId(), savedBudgets.get(0).getId());
           assertEquals(budget2.getId(), savedBudgets.get(1).getId());

@@ -114,7 +114,7 @@ public class BudgetService {
     if (budgets.isEmpty()) {
       return Future.succeededFuture();
     }
-    if (Boolean.TRUE.equals(clearReadOnlyFields)) {
+    if (clearReadOnlyFields) {
       budgets.forEach(this::clearReadOnlyFields);
     }
     return budgetDAO.updateBatchBudgets(budgets, conn);
