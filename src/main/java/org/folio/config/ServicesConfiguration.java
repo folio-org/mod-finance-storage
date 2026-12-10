@@ -59,8 +59,8 @@ public class ServicesConfiguration {
 
   @Bean
   public BudgetService budgetService(DBClientFactory dbClientFactory, BudgetDAO budgetDAO, GroupService groupService,
-      AuditOutboxService auditOutboxService) {
-    return new BudgetService(dbClientFactory, budgetDAO, groupService, auditOutboxService);
+      AuditOutboxService auditOutboxService, FundService fundService) {
+    return new BudgetService(dbClientFactory, budgetDAO, groupService, auditOutboxService, fundService);
   }
 
   @Bean

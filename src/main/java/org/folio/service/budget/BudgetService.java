@@ -28,6 +28,7 @@ import org.folio.rest.persist.DBClient;
 import org.folio.rest.persist.DBClientFactory;
 import org.folio.rest.persist.DBConn;
 import org.folio.service.audit.AuditOutboxService;
+import org.folio.service.fund.FundService;
 import org.folio.service.group.GroupService;
 import org.folio.utils.CalculationUtils;
 
@@ -48,13 +49,15 @@ public class BudgetService {
   private final GroupService groupService;
   private final BudgetDAO budgetDAO;
   private final AuditOutboxService auditOutboxService;
+  private final FundService fundService;
 
   public BudgetService(DBClientFactory dbClientFactory, BudgetDAO budgetDAO, GroupService groupService,
-      AuditOutboxService auditOutboxService) {
+      AuditOutboxService auditOutboxService, FundService fundService) {
     this.dbClientFactory = dbClientFactory;
     this.budgetDAO = budgetDAO;
     this.groupService = groupService;
     this.auditOutboxService = auditOutboxService;
+    this.fundService = fundService;
   }
 
   public Future<Budget> createBudget(Budget entity, RequestContext requestContext) {
@@ -62,7 +65,8 @@ public class BudgetService {
     var okapiHeaders = requestContext.getHeaders();
     return client.withTrans(conn -> budgetDAO.createBudget(entity, conn)
         .compose(budget -> groupService.updateBudgetIdForGroupFundFiscalYears(budget, conn)
-          .compose(v -> auditOutboxService.saveBudgetOutboxLog(conn, budget, BudgetAuditEvent.Action.CREATE))
+          .compose(v -> fundService.getFundById(budget.getFundId(), conn))
+          .compose(fund -> auditOutboxService.saveBudgetOutboxLog(conn, budget, fund, BudgetAuditEvent.Action.CREATE))
           .map(budget)))
       .onSuccess(budget -> auditOutboxService.processOutboxEventLogs(okapiHeaders, requestContext.getContext()));
   }
@@ -73,8 +77,9 @@ public class BudgetService {
     return dbClientFactory.getDbClient(requestContext)
       .withTrans(conn -> budgetDAO.getBudgetById(budget.getId(), conn)
         .compose(originalBudget -> budgetDAO.updateBudget(budget, conn)
-          .compose(v -> auditOutboxService
-            .saveBudgetOutboxLog(conn, budget, originalBudget, BudgetAuditEvent.Action.EDIT))))
+          .compose(v -> fundService.getFundById(budget.getFundId(), conn))
+          .compose(fund -> auditOutboxService
+            .saveBudgetOutboxLog(conn, budget, originalBudget, fund, BudgetAuditEvent.Action.EDIT))))
       .onSuccess(v -> auditOutboxService.processOutboxEventLogs(okapiHeaders, requestContext.getContext()));
   }
 
@@ -109,7 +114,7 @@ public class BudgetService {
     if (budgets.isEmpty()) {
       return Future.succeededFuture();
     }
-    if (Boolean.TRUE.equals(clearReadOnlyFields)) {
+    if (clearReadOnlyFields) {
       budgets.forEach(this::clearReadOnlyFields);
     }
     return budgetDAO.updateBatchBudgets(budgets, conn);

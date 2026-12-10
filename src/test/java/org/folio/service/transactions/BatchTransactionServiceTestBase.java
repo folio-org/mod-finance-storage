@@ -92,10 +92,11 @@ public abstract class BatchTransactionServiceTestBase {
     mockitoMocks = MockitoAnnotations.openMocks(this);
     FundDAO fundDAO = new FundPostgresDAO();
     doReturn(Future.succeededFuture())
-      .when(auditOutboxService).saveBudgetOutboxLogs(any(), anyList(), anyList(), any());
+      .when(auditOutboxService).saveBudgetOutboxLogs(any(), anyList(), anyList(), anyList(), any());
     FundService fundService = new StorageFundService(fundDAO, auditOutboxService);
     BudgetDAO budgetDAO = new BudgetPostgresDAO();
-    BudgetService budgetService = new BudgetService(dbClientFactory, budgetDAO, groupService, auditOutboxService);
+    BudgetService budgetService = new BudgetService(dbClientFactory, budgetDAO, groupService, auditOutboxService,
+      fundService);
     LedgerDAO ledgerDAO = new LedgerPostgresDAO();
     LedgerService ledgerService = new StorageLedgerService(ledgerDAO, fundService);
     Set<BatchTransactionServiceInterface> batchTransactionStrategies = new HashSet<>();

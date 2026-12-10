@@ -151,6 +151,10 @@ public class BatchTransactionHolder {
     return originalBudgets;
   }
 
+  public List<Fund> getFunds() {
+    return allFunds;
+  }
+
   public Map<String, Transaction> getLinkedEncumbranceMap() {
     return linkedEncumbrances.stream().collect(toMap(Transaction::getId, Function.identity()));
   }

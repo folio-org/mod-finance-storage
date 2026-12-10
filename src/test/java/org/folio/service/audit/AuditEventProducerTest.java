@@ -3,8 +3,10 @@ package org.folio.service.audit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 import org.folio.CopilotGenerated;
@@ -20,6 +22,7 @@ public class AuditEventProducerTest {
 
   private static final String CREATOR_ID = "28d1057c-d137-11e8-a8d5-f2801f1b9fd1";
   private static final String EDITOR_ID = "4b6c5a2e-8b2d-4f6e-9a3c-1d2e3f4a5b6c";
+  private static final String UNIT_ID = "1895e539-8dac-441e-b1f5-aab62b3fde60";
   private static final Date CREATED_DATE = new Date(1_000_000L);
   private static final Date EDITED_DATE = new Date(2_000_000L);
 
@@ -70,8 +73,9 @@ public class AuditEventProducerTest {
   @Test
   void shouldBuildBudgetCreateEvent() {
     var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
+    var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(budget.getFundId()).withAcqUnitIds(List.of(UNIT_ID));
 
-    var event = producer.getAuditEvent(budget, null, BudgetAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(budget, null, fund, BudgetAuditEvent.Action.CREATE);
 
     assertNotNull(event.getId());
     assertEquals(BudgetAuditEvent.Action.CREATE, event.getAction());
@@ -79,19 +83,44 @@ public class AuditEventProducerTest {
     assertEquals(CREATOR_ID, event.getUserId());
     assertEquals(budget, event.getBudgetSnapshot());
     assertNull(event.getOriginalBudgetSnapshot());
+    assertEquals(fund, event.getFundSnapshot());
+    assertEquals(List.of(UNIT_ID), event.getFundSnapshot().getAcqUnitIds());
   }
 
   @Test
   void shouldBuildBudgetEditEventWithCreationMetadataOfOriginal() {
     var original = budget(metadata(CREATED_DATE, CREATOR_ID));
     var edited = budget(metadata(EDITED_DATE, EDITOR_ID)).withId(original.getId());
+    var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(edited.getFundId());
 
-    var event = producer.getAuditEvent(edited, original, BudgetAuditEvent.Action.EDIT);
+    var event = producer.getAuditEvent(edited, original, fund, BudgetAuditEvent.Action.EDIT);
 
     assertEquals(BudgetAuditEvent.Action.EDIT, event.getAction());
     assertEquals(EDITOR_ID, event.getUserId());
     assertEquals(original, event.getOriginalBudgetSnapshot());
     assertCreatedByOriginalAndUpdatedByEdit(event.getBudgetSnapshot().getMetadata());
+    assertEquals(fund, event.getFundSnapshot());
+  }
+
+  @Test
+  void shouldBuildBudgetEventWithoutFundSnapshotWhenFundIsNotProvided() {
+    var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
+
+    var event = producer.getAuditEvent(budget, null, null, BudgetAuditEvent.Action.CREATE);
+
+    assertEquals(budget, event.getBudgetSnapshot());
+    assertNull(event.getFundSnapshot());
+  }
+
+  @Test
+  void shouldBuildBudgetEventWithFundWithoutAcqUnits() {
+    var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
+    var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(budget.getFundId());
+
+    var event = producer.getAuditEvent(budget, null, fund, BudgetAuditEvent.Action.CREATE);
+
+    assertEquals(fund, event.getFundSnapshot());
+    assertTrue(event.getFundSnapshot().getAcqUnitIds().isEmpty());
   }
 
   private void assertCreatedByOriginalAndUpdatedByEdit(Metadata metadata) {

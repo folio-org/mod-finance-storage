@@ -1,3 +1,10 @@
+## 9.0.0 - Unreleased
+
+[Full Changelog](https://github.com/folio-org/mod-finance-storage/compare/v8.9.0...v9.0.0)
+
+### Stories
+* [THUN-359](https://folio-org.atlassian.net/browse/THUN-359) - Add the fund snapshot to the budget audit event
+
 ## 8.9.0 - Released (Trillium R1 2025)
 The primary focus of this release was to upgrade to Vert.x 5.0, implement batch endpoints, alternate exchange rate API and fix encumbrance issues.
 

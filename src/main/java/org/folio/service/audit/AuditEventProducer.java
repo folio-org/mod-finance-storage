@@ -41,9 +41,9 @@ public class AuditEventProducer {
         event.getId(), fund.getId(), t));
   }
 
-  public Future<Void> sendBudgetEvent(Budget budget, Budget originalBudget, BudgetAuditEvent.Action eventAction,
+  public Future<Void> sendBudgetEvent(Budget budget, Budget originalBudget, Fund fund, BudgetAuditEvent.Action eventAction,
                                       Map<String, String> okapiHeaders) {
-    var event = getAuditEvent(budget, originalBudget, eventAction);
+    var event = getAuditEvent(budget, originalBudget, fund, eventAction);
     logger.info("sendBudgetEvent:: Sending event with id '{}' and budgetId '{}' to Kafka", event.getId(), budget.getId());
     return sendToKafka(EventTopic.ACQ_BUDGET_CHANGED, event.getBudgetId(), event, okapiHeaders)
       .onFailure(t -> logger.warn("sendBudgetEvent:: Failed to send event with id '{}' and budgetId '{}' to Kafka",
@@ -67,7 +67,7 @@ public class AuditEventProducer {
     return event;
   }
 
-  BudgetAuditEvent getAuditEvent(Budget budget, Budget originalBudget, BudgetAuditEvent.Action eventAction) {
+  BudgetAuditEvent getAuditEvent(Budget budget, Budget originalBudget, Fund fund, BudgetAuditEvent.Action eventAction) {
     var metadata = budget.getMetadata();
     var event = new BudgetAuditEvent()
       .withId(UUID.randomUUID().toString())
@@ -76,7 +76,8 @@ public class AuditEventProducer {
       .withEventDate(new Date())
       .withActionDate(metadata != null ? metadata.getUpdatedDate() : null)
       .withUserId(metadata != null ? metadata.getUpdatedByUserId() : null)
-      .withBudgetSnapshot(budget);
+      .withBudgetSnapshot(budget)
+      .withFundSnapshot(fund);
     if (originalBudget != null) {
       restoreCreationMetadata(metadata, originalBudget.getMetadata());
       event.setOriginalBudgetSnapshot(originalBudget);

@@ -84,7 +84,7 @@ public class FinanceDataServiceTest {
   void setUp() {
     mockitoMocks = MockitoAnnotations.openMocks(this);
     when(auditOutboxService.saveFundOutboxLogs(any(), any(), any(), any())).thenReturn(Future.succeededFuture());
-    when(auditOutboxService.saveBudgetOutboxLogs(any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+    when(auditOutboxService.saveBudgetOutboxLogs(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
   }
 
   @AfterEach
@@ -251,9 +251,16 @@ public class FinanceDataServiceTest {
           // one audit log per budget for the whole operation: Create for the new budget, Edit for the existing one
           var newBudgetId = dataWithNullBudgetId.getBudgetId();
           verify(auditOutboxService).saveBudgetOutboxLogs(eq(dbConn), argThat(withIds(Budget::getId, newBudgetId)),
-            eq(List.of()), eq(BudgetAuditEvent.Action.CREATE));
+            eq(List.of()), argThat(withIds(Fund::getId, fundId1, fundId2)), eq(BudgetAuditEvent.Action.CREATE));
           verify(auditOutboxService).saveBudgetOutboxLogs(eq(dbConn), argThat(withIds(Budget::getId, budgetId1)), any(),
+            argThat(withIds(Fund::getId, fundId1, fundId2)), eq(BudgetAuditEvent.Action.EDIT));
+          // the budget audit logs get the funds as changed by the same request
+          ArgumentCaptor<List<Fund>> auditFundsCaptor = ArgumentCaptor.forClass(List.class);
+          verify(auditOutboxService).saveBudgetOutboxLogs(eq(dbConn), any(), any(), auditFundsCaptor.capture(),
             eq(BudgetAuditEvent.Action.EDIT));
+          var auditFund1 = auditFundsCaptor.getValue().stream().filter(f -> fundId1.equals(f.getId())).findFirst().orElseThrow();
+          assertEquals(Fund.FundStatus.INACTIVE, auditFund1.getFundStatus());
+          assertEquals("Updated Desc", auditFund1.getDescription());
         });
         testContext.completeNow();
       })));

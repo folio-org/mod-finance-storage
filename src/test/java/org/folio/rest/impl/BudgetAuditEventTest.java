@@ -25,6 +25,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.folio.rest.jaxrs.model.Batch;
 import org.folio.rest.jaxrs.model.Budget;
 import org.folio.rest.jaxrs.model.BudgetAuditEvent;
+import org.folio.rest.jaxrs.model.Fund;
 import org.folio.rest.jaxrs.model.TenantJob;
 import org.folio.rest.jaxrs.model.Transaction;
 import org.junit.jupiter.api.AfterAll;
@@ -39,6 +40,7 @@ public class BudgetAuditEventTest extends TestBase {
   private static final String BUDGET_ENDPOINT = BUDGET.getEndpoint();
   private static final String BUDGET_AUDIT_EVENT_TENANT = "budgetauditeventtenant";
   private static final String ACQ_BUDGET_CHANGED_TOPIC = "ACQ_BUDGET_CHANGED";
+  private static final String ACQ_UNIT_ID = "1895e539-8dac-441e-b1f5-aab62b3fde60";
   private static final Header BUDGET_AUDIT_EVENT_TENANT_HEADER = new Header(OKAPI_HEADER_TENANT, BUDGET_AUDIT_EVENT_TENANT);
   private static final Header USER_ID_HEADER = new Header(OKAPI_USERID_HEADER, "28d1057c-d137-11e8-a8d5-f2801f1b9fd1");
 
@@ -65,8 +67,10 @@ public class BudgetAuditEventTest extends TestBase {
     tenantJob = prepareTenant(BUDGET_AUDIT_EVENT_TENANT_HEADER, false, true);
     givenTestData(BUDGET_AUDIT_EVENT_TENANT_HEADER,
       Pair.of(FISCAL_YEAR, FISCAL_YEAR.getPathToSampleFile()),
-      Pair.of(LEDGER, LEDGER.getPathToSampleFile()),
-      Pair.of(FUND, FUND.getPathToSampleFile()));
+      Pair.of(LEDGER, LEDGER.getPathToSampleFile()));
+    var fund = Json.decodeValue(getFile(FUND.getPathToSampleFile()), Fund.class)
+      .withAcqUnitIds(List.of(ACQ_UNIT_ID));
+    createEntity(FUND.getEndpoint(), fund, BUDGET_AUDIT_EVENT_TENANT_HEADER);
 
     var budget = Json.decodeValue(getFile(BUDGET.getPathToSampleFile()), Budget.class);
 
@@ -101,6 +105,7 @@ public class BudgetAuditEventTest extends TestBase {
     assertNotNull(createEvent.getActionDate());
     assertNull(createEvent.getOriginalBudgetSnapshot());
     assertEquals(Budget.BudgetStatus.ACTIVE, createEvent.getBudgetSnapshot().getBudgetStatus());
+    assertFundSnapshot(createEvent, fund, List.of(ACQ_UNIT_ID));
 
     var editEvent = findEvent(events, createdBudget.getId(), BudgetAuditEvent.Action.EDIT);
     assertEquals(Budget.BudgetStatus.FROZEN, editEvent.getBudgetSnapshot().getBudgetStatus());
@@ -109,6 +114,7 @@ public class BudgetAuditEventTest extends TestBase {
     // the create date is taken from the stored budget, not from the headers of the edit request
     assertEquals(editEvent.getOriginalBudgetSnapshot().getMetadata().getCreatedDate(),
       editEvent.getBudgetSnapshot().getMetadata().getCreatedDate());
+    assertFundSnapshot(editEvent, fund, List.of(ACQ_UNIT_ID));
 
     purge(BUDGET_AUDIT_EVENT_TENANT_HEADER);
   }
@@ -121,6 +127,7 @@ public class BudgetAuditEventTest extends TestBase {
       Pair.of(LEDGER, LEDGER.getPathToSampleFile()),
       Pair.of(FUND, FUND.getPathToSampleFile()),
       Pair.of(BUDGET, BUDGET.getPathToSampleFile()));
+    var fund = Json.decodeValue(getFile(FUND.getPathToSampleFile()), Fund.class);
 
     var allocation = Json.decodeValue(getFile(ALLOCATION_SAMPLE_PATH), Transaction.class);
     var batch = new Batch().withTransactionsToCreate(List.of(allocation));
@@ -141,6 +148,7 @@ public class BudgetAuditEventTest extends TestBase {
     assertNotNull(editEvent.getOriginalBudgetSnapshot());
     assertEquals(allocation.getAmount(),
       editEvent.getBudgetSnapshot().getAllocated() - editEvent.getOriginalBudgetSnapshot().getAllocated(), 0.001);
+    assertFundSnapshot(editEvent, fund, List.of());
 
     purge(BATCH_AUDIT_EVENT_TENANT_HEADER);
   }
@@ -165,6 +173,15 @@ public class BudgetAuditEventTest extends TestBase {
       .filter(event -> budgetId.equals(event.getBudgetId()) && action == event.getAction())
       .findFirst()
       .orElseThrow(() -> new AssertionError("No %s event found for budget %s".formatted(action, budgetId)));
+  }
+
+  private void assertFundSnapshot(BudgetAuditEvent event, Fund expectedFund, List<String> expectedAcqUnitIds) {
+    var fundSnapshot = event.getFundSnapshot();
+    assertNotNull(fundSnapshot);
+    assertEquals(event.getBudgetSnapshot().getFundId(), fundSnapshot.getId());
+    assertEquals(expectedFund.getId(), fundSnapshot.getId());
+    assertEquals(expectedFund.getCode(), fundSnapshot.getCode());
+    assertEquals(expectedAcqUnitIds, fundSnapshot.getAcqUnitIds());
   }
 
 }

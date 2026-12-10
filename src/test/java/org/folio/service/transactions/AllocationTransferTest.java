@@ -5,6 +5,7 @@ import io.vertx.sqlclient.Tuple;
 import org.folio.rest.exception.HttpException;
 import org.folio.rest.jaxrs.model.Batch;
 import org.folio.rest.jaxrs.model.Budget;
+import org.folio.rest.jaxrs.model.BudgetAuditEvent;
 import org.folio.rest.jaxrs.model.Fund;
 import org.folio.rest.jaxrs.model.Ledger;
 import org.folio.rest.jaxrs.model.Metadata;
@@ -101,6 +102,12 @@ public class AllocationTransferTest extends BatchTransactionServiceTestBase {
           assertNotNull(savedBudget.getMetadata().getUpdatedDate());
           assertThat(savedBudget.getInitialAllocation(), equalTo(10d));
           assertThat(savedBudget.getAllocationTo(), equalTo(5d));
+
+          // Verify the audit outbox gets the fund of the changed budget
+          ArgumentCaptor<List<Fund>> auditFundsCaptor = ArgumentCaptor.forClass(List.class);
+          verify(auditOutboxService).saveBudgetOutboxLogs(eq(conn), anyList(), anyList(), auditFundsCaptor.capture(),
+            eq(BudgetAuditEvent.Action.EDIT));
+          assertThat(auditFundsCaptor.getValue().stream().map(Fund::getId).toList(), equalTo(List.of(fundId)));
         });
         testContext.completeNow();
       });
