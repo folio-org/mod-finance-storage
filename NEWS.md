@@ -5,6 +5,9 @@
 ### Stories
 * [THUN-359](https://folio-org.atlassian.net/browse/THUN-359) - Add the fund snapshot to the budget audit event
 
+### Bug fixes
+* [MODFIN-260](https://folio-org.atlassian.net/browse/MODFIN-260) - Add missing fund code to order rollover errors
+
 ## 8.9.0 - Released (Trillium R1 2025)
 The primary focus of this release was to upgrade to Vert.x 5.0, implement batch endpoints, alternate exchange rate API and fix encumbrance issues.
 

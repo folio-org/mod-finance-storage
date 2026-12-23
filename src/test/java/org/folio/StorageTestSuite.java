@@ -49,6 +49,7 @@ import org.folio.rest.impl.HelperUtilsTest;
 import org.folio.rest.impl.JobNumberTest;
 import org.folio.rest.impl.LedgerFundBudgetStatusTest;
 import org.folio.rest.impl.LedgerRolloverBudgetTest;
+import org.folio.rest.impl.LedgerRolloverErrorTest;
 import org.folio.rest.impl.TenantSampleDataTest;
 import org.folio.rest.impl.TransactionTest;
 import org.folio.rest.impl.TransactionTotalApiTest;
@@ -246,6 +247,10 @@ public class StorageTestSuite {
 
   @Nested
   class LedgerRolloverBudgetTestNested extends LedgerRolloverBudgetTest {
+  }
+
+  @Nested
+  class LedgerRolloverErrorTestNested extends LedgerRolloverErrorTest {
   }
 
   @Nested
