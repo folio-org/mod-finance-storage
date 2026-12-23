@@ -257,7 +257,8 @@ CREATE OR REPLACE FUNCTION ${myuniversity}_${mymodule}.rollover_order(_order_id 
                         'purchaseOrderId', _order_id,
                         'poLineId', tr.jsonb->'encumbrance'->>'sourcePoLineId',
                         'amount', ${myuniversity}_${mymodule}.calculate_planned_encumbrance_amount(tr.jsonb, _rollover_record, true),
-                        'fundId', tr.fromFundId::text
+                        'fundId', tr.fromFundId::text,
+                        'fundCode', fund.jsonb->>'code'
                     )
                 )
                 FROM ${myuniversity}_${mymodule}.transaction tr
@@ -297,10 +298,12 @@ CREATE OR REPLACE FUNCTION ${myuniversity}_${mymodule}.rollover_order(_order_id 
                        'purchaseOrderId', _order_id,
                        'poLineId', tr.jsonb->'encumbrance'->>'sourcePoLineId',
                        'amount', ${myuniversity}_${mymodule}.calculate_planned_encumbrance_amount(tr.jsonb, _rollover_record, true),
-                       'fundId', tr.jsonb->>'fromFundId'
+                       'fundId', tr.jsonb->>'fromFundId',
+                       'fundCode', fund.jsonb->>'code'
                    )
                )
                FROM ${myuniversity}_${mymodule}.transaction tr
+                 LEFT JOIN ${myuniversity}_${mymodule}.fund fund ON fund.id = tr.fromFundId
                  WHERE NOT EXISTS (SELECT * FROM ${myuniversity}_${mymodule}.ledger_fiscal_year_rollover_budget budget
                                 WHERE tr.fromFundId=budget.fundId
                                   AND budget.fiscalYearId = input_toFiscalYearId
@@ -337,10 +340,12 @@ CREATE OR REPLACE FUNCTION ${myuniversity}_${mymodule}.rollover_order(_order_id 
                         'purchaseOrderId', _order_id,
                         'poLineId', tr.jsonb->'encumbrance'->>'sourcePoLineId',
                         'amount', ${myuniversity}_${mymodule}.calculate_planned_encumbrance_amount(tr.jsonb, _rollover_record, true),
-                        'fundId', tr.jsonb->>'fromFundId'
+                        'fundId', tr.jsonb->>'fromFundId',
+                        'fundCode', fund.jsonb->>'code'
                     )
                 )
                 FROM ${myuniversity}_${mymodule}.transaction tr
+                LEFT JOIN ${myuniversity}_${mymodule}.fund fund ON fund.id = tr.fromFundId
                 INNER JOIN
                     (
                         SELECT budget.jsonb  AS budget
