@@ -2,7 +2,6 @@ package org.folio.service.audit;
 
 import java.util.Date;
 import java.util.Map;
-import java.util.UUID;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -33,27 +32,28 @@ public class AuditEventProducer {
     this.kafkaConfig = kafkaConfig;
   }
 
-  public Future<Void> sendFundEvent(Fund fund, Fund originalFund, FundAuditEvent.Action eventAction, Map<String, String> okapiHeaders) {
-    var event = getAuditEvent(fund, originalFund, eventAction);
+  public Future<Void> sendFundEvent(String eventId, Fund fund, Fund originalFund, FundAuditEvent.Action eventAction,
+                                    Map<String, String> okapiHeaders) {
+    var event = getAuditEvent(eventId, fund, originalFund, eventAction);
     logger.info("sendFundEvent:: Sending event with id '{}' and fundId '{}' to Kafka", event.getId(), fund.getId());
     return sendToKafka(EventTopic.ACQ_FUND_CHANGED, event.getFundId(), event, okapiHeaders)
       .onFailure(t -> logger.warn("sendFundEvent:: Failed to send event with id '{}' and fundId '{}' to Kafka",
         event.getId(), fund.getId(), t));
   }
 
-  public Future<Void> sendBudgetEvent(Budget budget, Budget originalBudget, Fund fund, BudgetAuditEvent.Action eventAction,
-                                      Map<String, String> okapiHeaders) {
-    var event = getAuditEvent(budget, originalBudget, fund, eventAction);
+  public Future<Void> sendBudgetEvent(String eventId, Budget budget, Budget originalBudget, Fund fund,
+                                      BudgetAuditEvent.Action eventAction, Map<String, String> okapiHeaders) {
+    var event = getAuditEvent(eventId, budget, originalBudget, fund, eventAction);
     logger.info("sendBudgetEvent:: Sending event with id '{}' and budgetId '{}' to Kafka", event.getId(), budget.getId());
     return sendToKafka(EventTopic.ACQ_BUDGET_CHANGED, event.getBudgetId(), event, okapiHeaders)
       .onFailure(t -> logger.warn("sendBudgetEvent:: Failed to send event with id '{}' and budgetId '{}' to Kafka",
         event.getId(), budget.getId(), t));
   }
 
-  FundAuditEvent getAuditEvent(Fund fund, Fund originalFund, FundAuditEvent.Action eventAction) {
+  FundAuditEvent getAuditEvent(String eventId, Fund fund, Fund originalFund, FundAuditEvent.Action eventAction) {
     var metadata = fund.getMetadata();
     var event = new FundAuditEvent()
-      .withId(UUID.randomUUID().toString())
+      .withId(eventId)
       .withAction(eventAction)
       .withFundId(fund.getId())
       .withEventDate(new Date())
@@ -67,10 +67,11 @@ public class AuditEventProducer {
     return event;
   }
 
-  BudgetAuditEvent getAuditEvent(Budget budget, Budget originalBudget, Fund fund, BudgetAuditEvent.Action eventAction) {
+  BudgetAuditEvent getAuditEvent(String eventId, Budget budget, Budget originalBudget, Fund fund,
+                                 BudgetAuditEvent.Action eventAction) {
     var metadata = budget.getMetadata();
     var event = new BudgetAuditEvent()
-      .withId(UUID.randomUUID().toString())
+      .withId(eventId)
       .withAction(eventAction)
       .withBudgetId(budget.getId())
       .withEventDate(new Date())

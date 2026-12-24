@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 @CopilotGenerated(model = "Claude Opus 5")
 public class AuditEventProducerTest {
 
+  private static final String EVENT_ID = "0f6d3c1e-5a57-4c0b-9d53-7a1f0f7f6f11";
   private static final String CREATOR_ID = "28d1057c-d137-11e8-a8d5-f2801f1b9fd1";
   private static final String EDITOR_ID = "4b6c5a2e-8b2d-4f6e-9a3c-1d2e3f4a5b6c";
   private static final String UNIT_ID = "1895e539-8dac-441e-b1f5-aab62b3fde60";
@@ -32,9 +33,9 @@ public class AuditEventProducerTest {
   void shouldBuildFundCreateEvent() {
     var fund = fund(metadata(CREATED_DATE, CREATOR_ID));
 
-    var event = producer.getAuditEvent(fund, null, FundAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(EVENT_ID, fund, null, FundAuditEvent.Action.CREATE);
 
-    assertNotNull(event.getId());
+    assertEquals(EVENT_ID, event.getId());
     assertNotNull(event.getEventDate());
     assertEquals(FundAuditEvent.Action.CREATE, event.getAction());
     assertEquals(fund.getId(), event.getFundId());
@@ -50,7 +51,7 @@ public class AuditEventProducerTest {
     // RMB stamps all metadata fields of the PUT body with the edit, including the created ones
     var edited = fund(metadata(EDITED_DATE, EDITOR_ID)).withId(original.getId());
 
-    var event = producer.getAuditEvent(edited, original, FundAuditEvent.Action.EDIT);
+    var event = producer.getAuditEvent(EVENT_ID, edited, original, FundAuditEvent.Action.EDIT);
 
     assertEquals(FundAuditEvent.Action.EDIT, event.getAction());
     assertEquals(EDITOR_ID, event.getUserId());
@@ -63,7 +64,7 @@ public class AuditEventProducerTest {
   void shouldBuildFundEventWithoutMetadata() {
     var fund = fund(null);
 
-    var event = producer.getAuditEvent(fund, null, FundAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(EVENT_ID, fund, null, FundAuditEvent.Action.CREATE);
 
     assertEquals(fund.getId(), event.getFundId());
     assertNull(event.getActionDate());
@@ -75,9 +76,9 @@ public class AuditEventProducerTest {
     var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
     var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(budget.getFundId()).withAcqUnitIds(List.of(UNIT_ID));
 
-    var event = producer.getAuditEvent(budget, null, fund, BudgetAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(EVENT_ID, budget, null, fund, BudgetAuditEvent.Action.CREATE);
 
-    assertNotNull(event.getId());
+    assertEquals(EVENT_ID, event.getId());
     assertEquals(BudgetAuditEvent.Action.CREATE, event.getAction());
     assertEquals(budget.getId(), event.getBudgetId());
     assertEquals(CREATOR_ID, event.getUserId());
@@ -93,7 +94,7 @@ public class AuditEventProducerTest {
     var edited = budget(metadata(EDITED_DATE, EDITOR_ID)).withId(original.getId());
     var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(edited.getFundId());
 
-    var event = producer.getAuditEvent(edited, original, fund, BudgetAuditEvent.Action.EDIT);
+    var event = producer.getAuditEvent(EVENT_ID, edited, original, fund, BudgetAuditEvent.Action.EDIT);
 
     assertEquals(BudgetAuditEvent.Action.EDIT, event.getAction());
     assertEquals(EDITOR_ID, event.getUserId());
@@ -106,7 +107,7 @@ public class AuditEventProducerTest {
   void shouldBuildBudgetEventWithoutFundSnapshotWhenFundIsNotProvided() {
     var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
 
-    var event = producer.getAuditEvent(budget, null, null, BudgetAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(EVENT_ID, budget, null, null, BudgetAuditEvent.Action.CREATE);
 
     assertEquals(budget, event.getBudgetSnapshot());
     assertNull(event.getFundSnapshot());
@@ -117,7 +118,7 @@ public class AuditEventProducerTest {
     var budget = budget(metadata(CREATED_DATE, CREATOR_ID));
     var fund = fund(metadata(CREATED_DATE, CREATOR_ID)).withId(budget.getFundId());
 
-    var event = producer.getAuditEvent(budget, null, fund, BudgetAuditEvent.Action.CREATE);
+    var event = producer.getAuditEvent(EVENT_ID, budget, null, fund, BudgetAuditEvent.Action.CREATE);
 
     assertEquals(fund, event.getFundSnapshot());
     assertTrue(event.getFundSnapshot().getAcqUnitIds().isEmpty());

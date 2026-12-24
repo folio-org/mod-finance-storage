@@ -141,13 +141,13 @@ public class AuditOutboxService {
       case FUND -> {
         var wrapper = decodePayload(eventLog.getPayload(), Fund.class, Void.class);
         var action = FundAuditEvent.Action.fromValue(eventLog.getAction());
-        yield producer.sendFundEvent(wrapper.getEntity(), wrapper.getOriginalEntity(), action, okapiHeaders);
+        yield producer.sendFundEvent(eventLog.getEventId(), wrapper.getEntity(), wrapper.getOriginalEntity(), action, okapiHeaders);
       }
       case BUDGET -> {
         var wrapper = decodePayload(eventLog.getPayload(), Budget.class, Fund.class);
         var action = BudgetAuditEvent.Action.fromValue(eventLog.getAction());
-        yield producer.sendBudgetEvent(wrapper.getEntity(), wrapper.getOriginalEntity(), wrapper.getParentEntity(), action,
-          okapiHeaders);
+        yield producer.sendBudgetEvent(eventLog.getEventId(), wrapper.getEntity(), wrapper.getOriginalEntity(),
+          wrapper.getParentEntity(), action, okapiHeaders);
       }
     };
   }

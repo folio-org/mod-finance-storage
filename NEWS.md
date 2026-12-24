@@ -4,6 +4,7 @@
 
 ### Stories
 * [THUN-359](https://folio-org.atlassian.net/browse/THUN-359) - Add the fund snapshot to the budget audit event
+* [THUN-387](https://folio-org.atlassian.net/browse/THUN-387) - Keep the same event id when an audit event is sent again from the outbox
 
 ### Bug fixes
 * [MODFIN-260](https://folio-org.atlassian.net/browse/MODFIN-260) - Add missing fund code to order rollover errors

@@ -152,12 +152,12 @@ public class AuditOutboxServiceTest {
     var fund = fund().withId(budget.getFundId()).withAcqUnitIds(List.of(UNIT_ID));
     var eventLog = eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.CREATE.value(),
       Json.encode(AuditEntityWrapper.of(budget, null, fund)));
-    when(producer.sendBudgetEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+    when(producer.sendBudgetEvent(any(), any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
 
     var results = auditOutboxService.sendEventLogsToKafka(List.of(eventLog), Map.of());
 
     assertTrue(results.stream().allMatch(Future::succeeded));
-    verify(producer).sendBudgetEvent(argThat(sent -> budget.getId().equals(sent.getId())), isNull(),
+    verify(producer).sendBudgetEvent(eq(eventLog.getEventId()), argThat(sent -> budget.getId().equals(sent.getId())), isNull(),
       argThat(sentFund -> fund.getId().equals(sentFund.getId()) && List.of(UNIT_ID).equals(sentFund.getAcqUnitIds())),
       eq(BudgetAuditEvent.Action.CREATE), any());
   }
@@ -168,13 +168,29 @@ public class AuditOutboxServiceTest {
     var budget = budget();
     var legacyPayload = "{\"entity\":" + Json.encode(budget) + ",\"originalEntity\": null}";
     var eventLog = eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.EDIT.value(), legacyPayload);
-    when(producer.sendBudgetEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+    when(producer.sendBudgetEvent(any(), any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
 
     var results = auditOutboxService.sendEventLogsToKafka(List.of(eventLog), Map.of());
 
     assertTrue(results.stream().allMatch(Future::succeeded));
-    verify(producer).sendBudgetEvent(argThat(sent -> budget.getId().equals(sent.getId())), isNull(), isNull(),
-      eq(BudgetAuditEvent.Action.EDIT), any());
+    verify(producer).sendBudgetEvent(eq(eventLog.getEventId()), argThat(sent -> budget.getId().equals(sent.getId())), isNull(),
+      isNull(), eq(BudgetAuditEvent.Action.EDIT), any());
+  }
+
+  @Test
+  void shouldSendEventWithIdOfItsOutboxLogOnEveryAttempt() {
+    var fundLog = eventLog(EntityType.FUND, FundAuditEvent.Action.EDIT.value(), Json.encode(AuditEntityWrapper.of(fund(), fund())));
+    var budgetLog = eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.EDIT.value(),
+      Json.encode(AuditEntityWrapper.of(budget(), budget(), fund())));
+    when(producer.sendFundEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+    when(producer.sendBudgetEvent(any(), any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+
+    auditOutboxService.sendEventLogsToKafka(List.of(fundLog, budgetLog), Map.of());
+    auditOutboxService.sendEventLogsToKafka(List.of(fundLog, budgetLog), Map.of());
+
+    verify(producer, times(2)).sendFundEvent(eq(fundLog.getEventId()), any(), any(), any(), any());
+    verify(producer, times(2)).sendBudgetEvent(eq(budgetLog.getEventId()), any(), any(), any(), any(), any());
+    verifyNoMoreInteractions(producer);
   }
 
   @Test
@@ -186,13 +202,13 @@ public class AuditOutboxServiceTest {
       eventLog(EntityType.BUDGET, BudgetAuditEvent.Action.EDIT.value(), "{}"), // no entity in the payload
       eventLog(null, FundAuditEvent.Action.CREATE.value(), validPayload),
       eventLog(EntityType.FUND, FundAuditEvent.Action.CREATE.value(), validPayload)); // the only valid one
-    when(producer.sendFundEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture());
+    when(producer.sendFundEvent(any(), any(), any(), any(), any())).thenReturn(Future.succeededFuture());
 
     var results = auditOutboxService.sendEventLogsToKafka(eventLogs, Map.of());
 
     // broken logs complete successfully, so they are deleted together with the sent ones
     assertTrue(results.stream().allMatch(Future::succeeded));
-    verify(producer).sendFundEvent(any(), any(), eq(FundAuditEvent.Action.CREATE), any());
+    verify(producer).sendFundEvent(any(), any(), any(), eq(FundAuditEvent.Action.CREATE), any());
     verifyNoMoreInteractions(producer);
   }
 
