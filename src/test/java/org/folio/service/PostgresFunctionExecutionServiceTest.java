@@ -17,7 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 @ExtendWith(VertxExtension.class)
-class PostgresFunctionExecutionServiceTest extends TestBase {
+public class PostgresFunctionExecutionServiceTest extends TestBase {
 
   PostgresFunctionExecutionService service = new PostgresFunctionExecutionService();
 
