@@ -28,6 +28,7 @@ import org.folio.config.SecureStoreConfigurationTest;
 import org.folio.dao.exchangerate.ExchangeRateSourceDAOTest;
 import org.folio.kafka.KafkaTopicNameHelper;
 import org.folio.dao.rollover.LedgerFiscalYearRolloverDAOTest;
+import org.folio.dao.rollover.RolloverBudgetDAOTest;
 import org.folio.dao.rollover.RolloverErrorDAOTest;
 import org.folio.dao.rollover.RolloverProgressDAOTest;
 import org.folio.postgres.testing.PostgresTesterContainer;
@@ -57,6 +58,7 @@ import org.folio.rest.jaxrs.model.TenantJob;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.rest.tools.utils.NetworkUtils;
 import org.folio.rest.utils.DBClientTest;
+import org.folio.service.PostgresFunctionExecutionServiceTest;
 import org.folio.service.audit.AuditEventProducerTest;
 import org.folio.service.audit.AuditOutboxServiceTest;
 import org.folio.service.budget.BudgetServiceTest;
@@ -67,12 +69,14 @@ import org.folio.service.group.GroupServiceTest;
 import org.folio.service.rollover.LedgerRolloverServiceTest;
 import org.folio.service.rollover.RolloverProgressServiceTest;
 import org.folio.service.rollover.RolloverValidationServiceTest;
+import org.folio.service.settings.CommonSettingsServiceTest;
 import org.folio.service.transactions.AllocationTransferTest;
 import org.folio.service.transactions.EncumbranceTest;
 import org.folio.service.transactions.PaymentCreditTest;
 import org.folio.service.transactions.PendingPaymentTest;
 import org.folio.utils.AuditUtilsTest;
 import org.folio.utils.CalculationUtilsTest;
+import org.folio.utils.MoneyUtilsTest;
 import org.folio.utils.SecureStoreUtilsTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -350,4 +354,16 @@ public class StorageTestSuite {
 
   @Nested
   class SecureStoreUtilsTestNested extends SecureStoreUtilsTest {}
+
+  @Nested
+  class RolloverBudgetDAOTestNested extends RolloverBudgetDAOTest {}
+
+  @Nested
+  class PostgresFunctionExecutionServiceTestNested extends PostgresFunctionExecutionServiceTest {}
+
+  @Nested
+  class CommonSettingsServiceTestNested extends CommonSettingsServiceTest {}
+
+  @Nested
+  class MoneyUtilsTestNested extends MoneyUtilsTest {}
 }
